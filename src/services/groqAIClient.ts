@@ -14,6 +14,8 @@ type GroqChatOptions = {
   stage: string;
   temperature: number;
   maxTokens: number;
+  browserSearch?: boolean;
+  jsonSchema?: {name:string;schema:Record<string,unknown>};
   model?: string;
   responseFormat?: "json_object" | "text";
   reasoningFormat?: "hidden" | "parsed" | "raw";
@@ -147,12 +149,16 @@ async function groqChat(
           ...(isGptOss
             ? { max_completion_tokens: options.maxTokens }
             : { max_tokens: options.maxTokens }),
-          ...(options.responseFormat !== "text"
+          ...(options.jsonSchema && options.responseFormat !== "text"
+            ? { response_format: { type: "json_schema", json_schema: { ...options.jsonSchema, strict: true } } }
+            : options.responseFormat !== "text"
             ? { response_format: { type: "json_object" } }
             : {}),
           ...(options.reasoningFormat && !isGptOss
             ? { reasoning_format: options.reasoningFormat }
             : {}),
+          ...(options.browserSearch ? { tools: [{type:"browser_search"}], tool_choice:"required" } : {}),
+          ...((options.jsonSchema || options.browserSearch) && isGptOss ? { reasoning_effort: "low" } : {}),
           messages,
         }),
         signal: controller.signal,

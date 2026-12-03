@@ -2,7 +2,7 @@ import "dotenv/config";
 import mongoose from "mongoose";
 import {createHash,randomUUID} from "node:crypto";
 import Event from "../models/DiscoveredSteriumEvent";
-import {discoverWeek,retrieveSources,Candidate} from "../services/eventDiscovery/discovery";
+import {discoverWeek} from "../services/eventDiscovery/discovery";
 import {enrich} from "../services/eventDiscovery/enrichment";
 const sleep = (ms:number) => new Promise<void>(resolve=>setTimeout(resolve,ms));
 async function main(){
@@ -17,14 +17,13 @@ async function main(){
   let nextRequestAt=0;
   const dates=Array.from({length:days},(_,i)=>new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate()+i)).toISOString().slice(0,10));
   const proposals=await discoverWeek(dates);
-  const cache=new Map<string,Promise<Candidate[]>>();
   nextRequestAt=Date.now()+pauseMs;
   console.log("[event discovery] weekly proposals",proposals.length);
-  for(const proposal of proposals){
-    const date=proposal.date;
+  const verified=proposals;
+  console.log("[event discovery] browser-sourced candidates",verified.length);
+  for(const candidate of verified){
+    const date=candidate.date;
     try{
-        const candidate=await retrieveSources(proposal,cache);
-        if(!candidate){console.log("[event discovery] unverified date",proposal.title,date);continue;}
         const key=createHash("sha256").update(candidate.title.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu," ").trim()+"|"+date).digest("hex");
         try{
           if(await Event.exists({key})) continue;
