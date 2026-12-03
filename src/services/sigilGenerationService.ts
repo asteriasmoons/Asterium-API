@@ -1,5 +1,3 @@
-import { randomInt } from "node:crypto";
-
 const model = "@cf/black-forest-labs/flux-1-schnell";
 
 export function buildSigilPrompt(
@@ -53,17 +51,18 @@ export async function generateSigil(
       },
       body: JSON.stringify({
         prompt,
-        steps: 4,
-        seed: randomInt(1, 2147483647),
+        steps: 6,
       }),
       signal: AbortSignal.timeout(90000),
     },
   );
-  if (!response.ok)
+  if (!response.ok) {
+    console.error("[sigils] Workers AI HTTP", response.status, (await response.text()).slice(0, 1500));
     throw new SigilGenerationError(
       response.status === 429 ? 429 : 502,
       "Image generation is currently unavailable. Try again later.",
     );
+  }
   const payload = (await response.json()) as {
     result?: { image?: string };
     image?: string;
