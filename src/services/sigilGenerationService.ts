@@ -1,4 +1,4 @@
-const model = "@cf/black-forest-labs/flux-1-schnell";
+const model = "@cf/black-forest-labs/flux-2-klein-9b";
 
 export function buildSigilPrompt(
   intention: string,
@@ -38,6 +38,10 @@ export async function generateSigil(
   if (!token || !account)
     throw new SigilGenerationError(503, "Sigil generation is not configured.");
   const prompt = buildSigilPrompt(intention, shape);
+  const form = new FormData();
+  form.set("prompt", prompt);
+  form.set("width", "1024");
+  form.set("height", "1024");
   const response = await fetch(
     "https://api.cloudflare.com/client/v4/accounts/" +
       encodeURIComponent(account) +
@@ -47,12 +51,8 @@ export async function generateSigil(
       method: "POST",
       headers: {
         Authorization: "Bearer " + token,
-        "Content-Type": "application/json",
       },
-      body: JSON.stringify({
-        prompt,
-        steps: 6,
-      }),
+      body: form,
       signal: AbortSignal.timeout(90000),
     },
   );
