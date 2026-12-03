@@ -29,7 +29,7 @@ export class SigilGenerationError extends Error {
   }
 }
 
-export async function generateSigil(
+async function generateCloudflareSigil(
   intention: string,
   shape: "Circle" | "Square",
 ) {
@@ -78,4 +78,55 @@ export async function generateSigil(
   if (typeof image !== "string" || !image || image.length > 12000000)
     throw new SigilGenerationError(502, "No valid image was returned.");
   return { image, model };
+}
+
+const puterModel = "openai/gpt-image-2.5-flare";
+
+async function generatePuterSigil(intention: string, shape: "Circle" | "Square") {
+  const token = process.env.PUTER_API_KEY;
+  if (!token) throw new SigilGenerationError(503, "Puter image generation is not configured.");
+  try {
+    const { init } = require("@heyputer/puter.js/src/init.cjs") as {
+      init: (token: string) => {
+        ai: { txt2img: (prompt: string, options: Record<string, unknown>) => Promise<{ src: string }> };
+      };
+    };
+    const puter = init(token);
+    const result = await puter.ai.txt2img(buildSigilPrompt(intention, shape), {
+      model: puterModel,
+      quality: "medium",
+      width: 1024,
+      height: 1024,
+    });
+    const src = result.src;
+    let image: string;
+    if (typeof src !== "string") throw new Error("Missing image");
+    if (/^data:image\/(png|jpeg|webp);base64,/.test(src)) {
+      image = src.slice(src.indexOf(",") + 1);
+    } else {
+      const url = new URL(src);
+      if (url.protocol !== "https:") throw new Error("Invalid image URL");
+      const response = await fetch(url, { signal: AbortSignal.timeout(30000) });
+      if (!response.ok || !/^image\/(png|jpeg|webp)/i.test(response.headers.get("content-type") ?? ""))
+        throw new Error("Invalid image response");
+      image = Buffer.from(await response.arrayBuffer()).toString("base64");
+    }
+    if (!image || image.length > 12000000) throw new Error("Invalid image size");
+    return { image, model: puterModel };
+  } catch (error) {
+    if (error instanceof SigilGenerationError) throw error;
+    const failure = error as { code?: string; errorCode?: string };
+    console.error("[sigils] Puter generation failed", failure?.code, failure?.errorCode);
+    if (failure?.code === "insufficient_funds")
+      throw new SigilGenerationError(402, "The image generation allowance has been exhausted.");
+    if (failure?.errorCode === "moderation_flagged")
+      throw new SigilGenerationError(422, "The image provider rejected this prompt through its content filter.");
+    throw new SigilGenerationError(502, "Puter image generation is currently unavailable.");
+  }
+}
+
+export async function generateSigil(intention: string, shape: "Circle" | "Square") {
+  return process.env.SIGIL_IMAGE_PROVIDER === "cloudflare"
+    ? generateCloudflareSigil(intention, shape)
+    : generatePuterSigil(intention, shape);
 }
