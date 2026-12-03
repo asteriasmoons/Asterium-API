@@ -1,0 +1,9 @@
+type Observance = {title:string; evidence?:string; sources?:{title:string}[]};
+const religious = /\b(?:christian(?:ity)?|catholic|orthodox|anglican|lutheran|protestant|liturgical|saints?|apostles?|martyrs?|church|christmas|advent|epiphany|easter|pentecost|good friday|ash wednesday|palm sunday|holy week|corpus christi|immaculate conception|assumption of mary|nativity|islam(?:ic)?|muslim|ramadan|eid|mawlid|ashura|hajj|jewish|judaism|hanukkah|chanukah|passover|purim|yom kippur|rosh hashanah|sukkot|shavuot|hindu(?:ism)?|diwali|deepavali|holi|navaratri|navratri|janmashtami|jayanti|buddhist|buddhism|vesak|sikh(?:ism)?|gurpurab|jain(?:ism)?|bah[aá][’'ií]+)\b/iu;
+const explicitRelevant = /^(?:yule|samhain|beltane|imbolc|ostara|litha|lughnasadh|lammas|mabon|saturnalia|floralia|hecate[’']?s night|world tarot day|international yoga day|world meditation day|earth day|winter solstice|summer solstice|spring equinox|autumn equinox)$/iu;
+const astrology = /\b(?:moon phases?|(?:full|new|dark|blue|blood|harvest|wolf|snow|worm|pink|flower|strawberry|buck|sturgeon|hunter'?s?|beaver|cold) moon|(?:waxing|waning) (?:crescent|gibbous)|(?:first|last|third) quarter(?: moon)?|super\s?moon|micro\s?moon|eclipses?|retrogrades?|stations? (?:direct|retrograde)|planetary (?:alignment|transit|conjunction)|meteor showers?|(?:lunar|solar|planetary) ingress|(?:sun|moon|mercury|venus|mars|jupiter|saturn|uranus|neptune|pluto|chiron|ceres|vesta|juno|pallas)\s+(?:in|enters?|ingress|conjunct(?:ion)?|opposition|opposes?|square[s]?|trine[s]?|sextile[s]?|stations?|transits?)|(?:lunar|solar) (?:apogee|perigee))\b/iu;
+export function isExcludedObservance(candidate:Observance):boolean {
+  const title=candidate.title.normalize("NFKC").trim();
+  if(explicitRelevant.test(title)) return false;
+  return religious.test(title) || astrology.test(title) || (candidate.sources ?? []).some(source=>religious.test(source.title.normalize("NFKC")) || astrology.test(source.title.normalize("NFKC")));
+}

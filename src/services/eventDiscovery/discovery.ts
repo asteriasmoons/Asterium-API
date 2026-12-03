@@ -1,3 +1,4 @@
+import {isExcludedObservance} from "./filter";
 export const categories = ["Pagan Holidays", "Spiritual Observances", "Rare Holidays", "Mythological Festivals", "Seasonal Events", "Cultural Observances", "Magical Celebrations", "Nature Observances"] as const;
 export type Category = typeof categories[number];
 export type Candidate = { title: string; date: string; evidence: string; sources: {title:string;url:string}[] };
@@ -16,7 +17,7 @@ export async function discover(date: string): Promise<Candidate[]> {
     if (!title) return [];
     const pages = (h.pages ?? []).filter(p => p.content_urls?.desktop?.page?.startsWith("https://en.wikipedia.org/"));
     const sources = pages.map(p => ({title:p.title ?? title,url:p.content_urls!.desktop!.page!}));
-    if (!sources.length) return [];
+    if (!sources.length || isExcludedObservance({title,sources})) return [];
     return [{title,date,evidence:[title,...pages.map(p=>p.extract ?? "")].join("\n").slice(0,6000),sources}];
   });
 }
