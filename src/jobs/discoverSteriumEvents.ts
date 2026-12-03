@@ -4,13 +4,17 @@ import {createHash,randomUUID} from "node:crypto";
 import Event from "../models/DiscoveredSteriumEvent";
 import {discover} from "../services/eventDiscovery/discovery";
 import {enrich} from "../services/eventDiscovery/enrichment";
+const sleep = (ms:number) => new Promise<void>(resolve=>setTimeout(resolve,ms));
 async function main(){
   if(!process.env.MONGODB_URI) throw new Error("Missing MONGODB_URI");
   await mongoose.connect(process.env.MONGODB_URI);
   await Event.init();
   const now=new Date();
-  const days=Math.max(1,Math.min(90,Number(process.env.EVENT_DISCOVERY_LOOKAHEAD_DAYS)||30));
+  const days=Math.max(1,Math.min(7,Number(process.env.EVENT_DISCOVERY_LOOKAHEAD_DAYS)||7));
+  const pauseMs = Math.max(15000, Number(process.env.EVENT_DISCOVERY_PAUSE_MS) || 30000);
+  const deadline = Date.now() + 2 * 60 * 60 * 1000;
   let failures=0,published=0;
+  let nextRequestAt=0;
   for(let i=0;i<days;i++){
     const date=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate()+i)).toISOString().slice(0,10);
     try{
@@ -18,7 +22,20 @@ async function main(){
         const key=createHash("sha256").update(candidate.title.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu," ").trim()+"|"+date).digest("hex");
         try{
           if(await Event.exists({key})) continue;
-          const enrichment=await enrich(candidate);
+          if(Date.now() >= deadline){console.log("[event discovery] time budget reached",{published,failures});return;}
+          await sleep(Math.max(0,nextRequestAt-Date.now()));
+          let enrichment;
+          try {
+            enrichment=await enrich(candidate);
+          } catch(error) {
+            if(error instanceof Error && /HTTP 429/.test(error.message)){
+              console.warn("[event discovery] Groq rate limit reached; ending run safely",{published,failures});
+              return;
+            }
+            throw error;
+          } finally {
+            nextRequestAt=Date.now()+pauseMs;
+          }
           await Event.updateOne({key},{$setOnInsert:{...candidate,key,eventID:randomUUID(),status:enrichment?"published":"excluded",enrichment}},{upsert:true});
           if(enrichment) published++;
         }catch(e){failures++;console.error("[event discovery] candidate failed",candidate.title,e instanceof Error?e.message:"unknown");}
