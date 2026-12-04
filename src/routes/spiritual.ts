@@ -4,6 +4,7 @@
 //
 
 import { Router } from "express";
+import { generateDivinationReading, validateReadingInput } from "../services/divinationReadingService";
 
 const router = Router();
 
@@ -291,6 +292,17 @@ router.post("/lenormand", async (req, res) => {
     return res
       .status(500)
       .json({ error: "Failed to generate lenormand interpretation" });
+  }
+});
+
+router.post("/reading", async (req, res) => {
+  let input;
+  try { input = validateReadingInput(req.body); }
+  catch (error) { return res.status(400).json({error: (error as Error).message}); }
+  try { return res.json(await generateDivinationReading(input)); }
+  catch (error) {
+    console.error("[spiritual/reading]", error);
+    return res.status(502).json({error:"Unable to generate the reading. Please try again."});
   }
 });
 
