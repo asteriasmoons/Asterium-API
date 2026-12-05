@@ -118,6 +118,7 @@ async function groqChat(
   // reasoning_format parameter (reasoning is returned in a separate field).
   const isGptOss = model.startsWith("openai/gpt-oss");
   let lastError: unknown = null;
+  let missingSearchCall = false;
 
   for (let attempt = 0; attempt <= GROQ_RETRIES; attempt += 1) {
     const startedAt = Date.now();
@@ -134,7 +135,7 @@ async function groqChat(
       const messages: GroqMessage[] = model.startsWith("qwen/")
         ? [{ role: "user", content: `${systemPrompt}\n\n${userPrompt}` }]
         : [
-            { role: "system", content: systemPrompt },
+            { role: "system", content: systemPrompt + (missingSearchCall ? "\nYour previous attempt omitted the mandatory browser search. Invoke browser_search before composing the response." : "") },
             { role: "user", content: userPrompt },
           ];
       const response = await fetch(GROQ_CHAT_COMPLETIONS_URL, {
@@ -171,13 +172,15 @@ async function groqChat(
 
       if (!response.ok) {
         const message = safeErrorMessage(json as ProviderErrorBody | null);
+        missingSearchCall = options.browserSearch === true && response.status === 400 && /tool choice is required, but model did not call a tool/i.test(message);
+        const retryable = isTransientStatus(response.status) || missingSearchCall;
         console.error(`${GROQ_LOG_PREFIX} failure`, {
           stage: options.stage,
           model,
           attempt: attempt + 1,
           durationMs,
           status: response.status,
-          transient: isTransientStatus(response.status),
+          transient: retryable,
           message,
         });
 
@@ -186,7 +189,7 @@ async function groqChat(
         );
         lastError = error;
 
-        if (!isTransientStatus(response.status) || attempt >= GROQ_RETRIES) {
+        if (!retryable || attempt >= GROQ_RETRIES) {
           throw error;
         }
 
