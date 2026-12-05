@@ -1,4 +1,4 @@
-import { CorrespondenceEntry } from "../models/CorrespondenceEntry";
+import { CorrespondenceEntry, correspondenceModel } from "../models/CorrespondenceEntry";
 import { colorRules, colorSchema } from "./correspondences/types/colors";
 import { crystalRules, crystalSchema } from "./correspondences/types/crystals";
 import {
@@ -1383,10 +1383,10 @@ export async function getCachedCorrespondence(
   type: CorrespondenceType,
   name: string,
 ): Promise<CorrespondenceEntryResponse | null> {
-  const existing = await CorrespondenceEntry.findOne({
+  const existing = await correspondenceModel(type).findOne({
     type,
     normalizedName: normalizeName(name),
-  }).lean();
+  }).lean() ?? await CorrespondenceEntry.findOne({ type, normalizedName: normalizeName(name) }).lean();
   return existing ? toResponse(existing, true) : null;
 }
 
@@ -1398,10 +1398,10 @@ export async function getOrGenerateCorrespondence(
   const normalizedName = normalizeName(name);
 
   if (!options.refresh) {
-    const existing = await CorrespondenceEntry.findOne({
+    const existing = await correspondenceModel(type).findOne({
       type,
       normalizedName,
-    }).lean();
+    }).lean() ?? await CorrespondenceEntry.findOne({ type, normalizedName }).lean();
 
     if (existing) {
       const cachedResponse = toResponse(existing, true);
@@ -1428,7 +1428,7 @@ export async function getOrGenerateCorrespondence(
     parsed = await completeEssentialOilDetails(parsed, name, rawEntry);
   }
 
-  const saved = await CorrespondenceEntry.findOneAndUpdate(
+  const saved = await correspondenceModel(type).findOneAndUpdate(
     { type, normalizedName },
     {
       $set: {

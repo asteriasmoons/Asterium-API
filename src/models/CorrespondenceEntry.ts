@@ -415,3 +415,21 @@ export const CorrespondenceEntry: Model<CorrespondenceEntryDoc> =
     "CorrespondenceEntry",
     CorrespondenceEntrySchema,
   );
+
+const collections: Record<CorrespondenceType, string> = {
+  herb: "herbs", flower: "flowers", crystal: "crystals",
+  essential_oil: "essentialoils", color: "colors", planet: "planets",
+  zodiac_sign: "zodiacsigns", lunar_phase: "lunarphases",
+  sabbat: "sabbats", season: "seasons", day_of_week: "daysoftheweek",
+  element: "elements", tarot_card: "tarotcards", deity: "deities",
+  spirit: "spirits", animal: "animals", tool: "tools", number: "numbers",
+};
+
+export function correspondenceModel(type: CorrespondenceType): Model<CorrespondenceEntryDoc> {
+  if (!Object.prototype.hasOwnProperty.call(collections, type)) {
+    throw new Error("Unsupported correspondence type");
+  }
+  const name = "Correspondence_" + type;
+  return (asteriumDB.models[name] as Model<CorrespondenceEntryDoc>) ||
+    asteriumDB.model<CorrespondenceEntryDoc>(name, CorrespondenceEntrySchema.clone(), collections[type]);
+}
